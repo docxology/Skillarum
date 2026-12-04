@@ -5,6 +5,21 @@ Use a fresh Skillarum checkout. The manuscript source lives in
 package catalog and source ledgers. Hydration also needs at least one completed
 run snapshot under `output/runs/`.
 
+## Prepare the checkouts
+
+From the root of a separate `docxology/template` checkout, pin the renderer
+and clone Skillarum into a regular directory under `projects/working/`. The
+hydration hook requires Template to own the physical project directory.
+
+```bash
+git switch --detach 87704feae0a4490ef7dad9c931d268e8c30273c2
+mkdir -p projects/working
+git clone https://github.com/docxology/Skillarum projects/working/Skillarum
+```
+
+Install Template's dependencies using its
+[pinned setup guide](https://github.com/docxology/template/blob/87704feae0a4490ef7dad9c931d268e8c30273c2/docs/RUN_GUIDE.md).
+
 ## Create fixture evidence
 
 From the Skillarum root, install the locked development and research extras.
@@ -15,7 +30,7 @@ temporary test profile. Extracted content and the generated skill are data.
 
 ```bash
 uv sync --locked --python 3.14 --extra dev --extra research
-uv run --locked --extra dev --extra research python - <<'PY'
+uv run --locked --python 3.14 --extra dev --extra research python - <<'PY'
 from contextlib import contextmanager
 from pathlib import Path
 from runpy import run_path
@@ -38,7 +53,7 @@ with TemporaryDirectory() as tmp, serve_fixture() as url:
     run_profile_from_path(profile, output_dir=staged, backend="deterministic")
     copytree(staged / "runs", Path("output/runs"))
 PY
-uv run --locked --extra research python -m skillarum research build --output-dir output --json
+uv run --locked --python 3.14 --extra research python -m skillarum research build --output-dir output --json
 ```
 
 The copy requires an unused `output/runs/` path so a fixture build cannot mix
@@ -54,19 +69,12 @@ published DOI resolves to the archived release with its own evidence.
 
 ## Render and validate with Template
 
-Install Template's dependencies using its
-[pinned setup guide](https://github.com/docxology/template/blob/87704feae0a4490ef7dad9c931d268e8c30273c2/docs/RUN_GUIDE.md).
 The local verification used Python 3.14, Pandoc 3.14, pandoc-crossref
-0.3.26, and a LaTeX distribution. In a separate parent checkout, register the
-Skillarum path under `projects/working/` after creating the project-local `.venv` in the first step. Template uses
-that environment for the hydration hook. Match pandoc-crossref to the
-installed Pandoc version.
+0.3.26, and a LaTeX distribution. Template uses the Skillarum `.venv` for
+the hydration hook. Match pandoc-crossref to the installed Pandoc version.
 
 ```bash
 # Run from the root of the separate docxology/template checkout.
-git switch --detach 87704feae0a4490ef7dad9c931d268e8c30273c2
-mkdir -p projects/working
-ln -s /absolute/path/to/Skillarum projects/working/Skillarum
 uv run --locked python scripts/pipeline/stage_03_render.py --project working/Skillarum
 uv run --locked python scripts/pipeline/stage_04_validate.py --project working/Skillarum
 ```

@@ -23,9 +23,10 @@ the manuscript are hydrated from an evaluation report rather than typed by hand.
 See [`evaluation.md`](evaluation.md) and
 [`manuscript/AGENTS.md`](manuscript/AGENTS.md).
 
-**Documentation lives next to what it describes.** Each directory in this
-project carries its own `AGENTS.md` and `README.md`. This directory holds only
-cross-cutting topics that have no single owning directory.
+**Documentation lives next to what it describes.** Keep `AGENTS.md` and
+`README.md` beside maintained material. The dated archive follows the
+[investigation collection guidance](investigations/AGENTS.md). This directory
+holds cross-cutting topics.
 
 ## File organization
 
@@ -105,8 +106,8 @@ separate parent-template command.
 The [comprehensive review record](review-2026-09-07.md) records the source map,
 findings, claim disposition, current verification, and remaining limits.
 
-The [Synesis revision](investigations/2026-10-12-synesis/README.md) records the
-situated contribution and checked 0.4.0 cube-skill corrections.
+The [investigation index](investigations/README.md) links the cube review and
+Synesis revision to their reports and validation records.
 
 [Source refresh](source-refresh.md) documents empty-cache acquisition, the public
 HTML inventory, raw response archives, and replacement of installed skills.

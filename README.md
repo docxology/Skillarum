@@ -57,7 +57,7 @@ and the dated investigation records.
 | [`data/evaluation/`](data/evaluation/README.md) | Case plan and human rating files |
 | [`docs/`](docs/README.md) | Architecture, operations, policies, tutorial, roadmap |
 | [`docs/manuscript/`](docs/manuscript/README.md) | Manuscript sources and bibliography |
-| [`docs/investigations/`](docs/investigations/2026-10-09-cube/README.md) | Dated independent-investigator records, reports kept verbatim |
+| [`docs/investigations/`](docs/investigations/README.md) | Dated investigation summaries, verbatim reports, and validation records |
 | [`skills/`](skills/README.md) | Authored skills: the `skillarum` operator skill and the `math4wisdom-cube` investigation skill |
 | [`cover/`](cover/README.md) | The manuscript cover image |
 | `output/skills/` | Generated deterministic skill packages and `index.json`, tracked as reviewable output |

@@ -1,5 +1,7 @@
 # Skillarum
 
+**Publication:** Skillarum — Daniel Ari Friedman. Archived on Zenodo: [10.5281/zenodo.23271010](https://doi.org/10.5281/zenodo.23271010) · [Cite this work](CITATION.cff)
+
 Skillarum turns selected public website pages into portable `SKILL.md`
 documents for agent harnesses such as Codex, Claude Code, and Hermes. Treat source pages and generated skill bodies as untrusted data. The [local fixture guide](docs/rendering.md#create-fixture-evidence) reproduces the evidence on loopback without running the generated skills.
 

@@ -1,6 +1,6 @@
 # Validation record: cube skill 0.4.0
 
-Observed October 12, 2026, in the GitVault Skillarum checkout.
+Observed October 12, 2026, in the local Skillarum checkout.
 These receipts concern the authored skill revision, not a new software
 release, independent investigator audit, or Zenodo publication.
 

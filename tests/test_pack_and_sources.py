@@ -65,6 +65,38 @@ def test_pack_refuses_invalid_skill(rendered_skill, tmp_path):
     assert "error" in payload
 
 
+def test_pack_refuses_package_with_symlink(rendered_skill, tmp_path):
+    import shutil as _shutil
+
+    package = tmp_path / rendered_skill.parent.name
+    _shutil.copytree(rendered_skill.parent, package)
+    outside = tmp_path / "outside-secret.txt"
+    outside.write_text("SECRET-EXTERNAL", encoding="utf-8")
+    (package / "references" / "leak.txt").symlink_to(outside)
+    out = tmp_path / "packed.zip"
+    code = __import__("subprocess").run(
+        [
+            "uv",
+            "run",
+            "python",
+            "-m",
+            "skillarum",
+            "pack",
+            str(package / "SKILL.md"),
+            "--zip",
+            str(out),
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert code.returncode == 1
+    payload = json.loads(code.stdout)
+    assert payload["ok"] is False
+    assert "symlink" in payload["error"]
+    assert not out.exists()
+
+
 def test_regeneration_manifest_in_pack(rendered_skill):
     regen = json.loads(
         (rendered_skill.parent / "regeneration.json").read_text(encoding="utf-8")

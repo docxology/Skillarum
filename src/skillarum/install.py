@@ -31,12 +31,22 @@ def harness_roots() -> dict[str, str]:
     return dict(_HARNESS_DIR_NAMES)
 
 
-def _tree_hash(package_dir: Path) -> str:
-    """Stable hash over the whole package file tree (paths + contents)."""
-    digest_parts: list[str] = []
+def reject_symlinks(package_dir: Path) -> None:
+    """Reject any symlink in a package tree, at any depth.
+
+    ``pack``, ``install``, and ``drift`` share this rule so an exported
+    archive can never embed bytes from outside the package root.
+    """
     for file_path in sorted(package_dir.rglob("*")):
         if file_path.is_symlink():
             raise ValueError(f"package contains a symlink: {file_path}")
+
+
+def _tree_hash(package_dir: Path) -> str:
+    """Stable hash over the whole package file tree (paths + contents)."""
+    reject_symlinks(package_dir)
+    digest_parts: list[str] = []
+    for file_path in sorted(package_dir.rglob("*")):
         if not file_path.is_file():
             continue
         rel = file_path.relative_to(package_dir).as_posix()

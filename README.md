@@ -238,6 +238,15 @@ and a [local MCP server](docs/mcp.md). The operator skill contains software
 workflow guidance; the generated website skills retain their separate,
 source-bounded provenance contract.
 
+## Security and contributing
+
+Report vulnerabilities privately through
+[`SECURITY.md`](SECURITY.md) and GitHub's
+[private advisory form](https://github.com/docxology/Skillarum/security/advisories/new);
+do not open a public issue for a suspected vulnerability. Development setup,
+test commands, and pull-request expectations are in
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ## Citing Skillarum
 
 If you use Skillarum in research or practice, please cite it through

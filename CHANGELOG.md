@@ -6,7 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+- `SECURITY.md`, `CONTRIBUTING.md`, and GitHub bug and feature issue templates
+  document the private vulnerability-reporting channel, clean-checkout setup,
+  verification commands, and contribution expectations.
+
 ### Fixed
+- A degraded `--refresh` crawl no longer publishes a truncated skill: the
+  retained previous bundle drives prepare, generate, and render while
+  `refresh_degraded` remains recorded in the run manifest.
+- `skillarum pack` rejects symlinks anywhere in the package tree before writing
+  an archive, using the same rule as install and drift.
+- `skillarum cache inspect --profile` matches cache filenames by the slugified
+  profile id, so mixed-case or punctuation-bearing profile ids find their
+  entries.
 - `docs/release-checklist.md` no longer instructs readers to pass the
   historical `working/Skillarum` path to the parent renderer and validator.
   The path is workspace-owned and now appears as a placeholder, with the dated

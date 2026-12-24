@@ -672,17 +672,35 @@ def run_profile(
                         )
                     )
                     acquisition_cache_hit = bundle is not None
+                    crawled_bundle: BundleRecord | None = None
+                    degraded = False
                     if bundle is None:
-                        bundle = crawler.crawl(target)
+                        crawled_bundle = crawler.crawl(target)
                         _store_fetch_cache(cache_root, crawler.fetch_cache)
                         degraded = bool(
                             refresh
                             and previous_bundle is not None
-                            and _refresh_is_degraded(previous_bundle, bundle)
+                            and _refresh_is_degraded(previous_bundle, crawled_bundle)
                         )
-                        if refresh:
-                            refresh_degraded_by_target[target.id] = degraded
-                        if not degraded:
+                        if degraded:
+                            # Never publish a truncated crawl: the complete
+                            # cached bundle retained above drives this run's
+                            # prepare, generate, and render stages.
+                            assert previous_bundle is not None
+                            bundle = previous_bundle
+                            acquisition_cache_hit = True
+                            transition(
+                                "acquiring",
+                                target_id=target.id,
+                                refresh_degraded=True,
+                                note=(
+                                    "refresh crawl was not faithful to the previous "
+                                    "bundle; the previous cached bundle is retained "
+                                    "and rendered for this run"
+                                ),
+                            )
+                        else:
+                            bundle = crawled_bundle
                             _write_bundle_cache(
                                 cache_file,
                                 bundle,
@@ -690,21 +708,15 @@ def run_profile(
                                 target_id=target.id,
                                 target_fingerprint=target.fingerprint(),
                             )
-                        else:
-                            transition(
-                                "acquiring",
-                                target_id=target.id,
-                                refresh_degraded=True,
-                                note=(
-                                    "refresh crawl was not faithful to the previous "
-                                    "bundle; the previous cached bundle is retained"
-                                ),
-                            )
                     if refresh:
+                        refresh_degraded_by_target[target.id] = degraded
                         refresh_diffs[target.id] = bundle_refresh_diff(
-                            previous_bundle, bundle
+                            previous_bundle,
+                            crawled_bundle if crawled_bundle is not None else bundle,
                         )
-                    acquired_bundles.append(bundle)
+                    acquired_bundles.append(
+                        crawled_bundle if crawled_bundle is not None else bundle
+                    )
                     target_slug = slugify(target.id)
                     _write_json(
                         run_root / "01_acquire" / f"{target_slug}.json",
@@ -1008,7 +1020,7 @@ def inspect_cache(
     root = Path(output_dir) / ".cache"
     records: list[dict[str, Any]] = []
     for path in sorted(root.rglob("*.json")) if root.exists() else []:
-        if profile is not None and not path.name.startswith(f"{profile.id}--"):
+        if profile is not None and not path.name.startswith(f"{slugify(profile.id)}--"):
             continue
         record: dict[str, Any] = {"path": str(path), "status": "stale"}
         try:

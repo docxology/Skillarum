@@ -329,6 +329,25 @@ def test_pipeline_state_failure_cache_inspection_and_target_name(
     )
 
 
+def test_inspect_cache_profile_matches_slugified_cache_names(
+    fixture_server: str, tmp_path: Path
+) -> None:
+    profile = SourceProfile(
+        id="Mixed_Case",
+        name="Hardening Fixture",
+        base_url=fixture_server,
+        crawl=CrawlConfig(respect_robots=False, allow_private_hosts=True),
+        extraction=ExtractionConfig(main_selector="main"),
+        targets=(TargetSpec(id="page", name="Page", urls=("/page",)),),
+    )
+    run_profile(profile, output_dir=tmp_path)
+    report = inspect_cache(tmp_path, profile=profile)
+    assert report["counts"] == {"valid": 2, "stale": 0, "corrupt": 0}
+    names = {Path(item["path"]).name for item in report["entries"]}
+    assert any(name.startswith("mixed-case--") for name in names)
+    assert any(name.startswith("mixed-case--page--") for name in names)
+
+
 def test_pipeline_persists_failure_manifest(
     fixture_server: str, tmp_path: Path
 ) -> None:

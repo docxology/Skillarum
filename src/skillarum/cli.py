@@ -40,7 +40,7 @@ from .research import (
     write_rating_template,
 )
 from .generators import validate_generated_body
-from .install import drift_report, harness_roots, install_skill
+from .install import drift_report, harness_roots, install_skill, reject_symlinks
 from .packdiff import diff_packages
 from .policies import POLICY_PACKS, run_policies
 from .render import validate_skill_package, write_skill_index
@@ -941,6 +941,8 @@ def main(argv: list[str] | None = None) -> int:
             skill_path = args.skill
             try:
                 validate_skill_package(skill_path)
+                package_dir = skill_path.resolve().parent
+                reject_symlinks(package_dir)
             except (OSError, ValueError, RuntimeError) as exc:
                 if args.json:
                     _json_dump(
@@ -952,7 +954,6 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     print(f"pack refused (validation failed): {exc}", file=sys.stderr)
                 return EXIT_FAILURE
-            package_dir = skill_path.resolve().parent
             zip_path = Path(args.zip) if args.zip else skill_path.with_suffix(".zip")
             zip_real = zip_path.resolve()
             excluded_archives: list[str] = []

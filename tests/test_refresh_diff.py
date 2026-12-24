@@ -271,12 +271,19 @@ def test_refresh_preserves_cache_when_crawl_is_degraded(httpserver, tmp_path):
     assert len(json.loads(cache_file.read_text())["bundle"]["pages"]) == 2
 
     state["page2"] = "broken"
-    run_profile(profile, output_dir=tmp_path, refresh=True)
+    degraded_paths = run_profile(profile, output_dir=tmp_path, refresh=True)
     manifest = json.loads(next((tmp_path / "runs").glob("*/manifest.json")).read_text())
     assert manifest["refresh_degraded"] == {"t": True}
     assert manifest["refresh_diff"]["t"]["removed"]
     # The cached bundle was not clobbered by the degraded refresh.
     assert len(json.loads(cache_file.read_text())["bundle"]["pages"]) == 2
+    # The rendered package must also keep the complete page set rather than
+    # publishing the truncated crawl.
+    rendered_manifest = json.loads(
+        (degraded_paths[0].parent / "manifest.json").read_text()
+    )
+    assert len(rendered_manifest["pages"]) == 2
+    assert "Two" in degraded_paths[0].read_text(encoding="utf-8")
     state["page2"] = "ok"
     run_profile(profile, output_dir=tmp_path)
     # A plain run after recovery serves the complete cached bundle.

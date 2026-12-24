@@ -80,11 +80,13 @@ conditional fetch cache still avoids re-downloading unchanged bytes. A refresh
 crawl that loses previously-present pages without definitive evidence they are
 gone (transient failures, robots rejections, or exhausted limits) is recorded
 as degraded in the run manifest (`refresh_degraded`), and the previous cached
-bundle is retained instead of being replaced. A page observed with HTTP 404 or
-410 is definitive absence: the deletion propagates into the refreshed cache
-and `refresh_diff` records the removal either way. Bundle records carry
-`absent_urls` and an `incomplete` flag so consumers can distinguish a real
-shrinkage from a truncated crawl.
+bundle is retained instead of being replaced. That retained bundle also drives
+the run's prepare, generate, and render stages, so the published package keeps
+the previous complete page set instead of the truncated crawl. A page observed
+with HTTP 404 or 410 is definitive absence: the deletion propagates into the
+refreshed cache and `refresh_diff` records the removal either way. Bundle
+records carry `absent_urls` and an `incomplete` flag so consumers can
+distinguish a real shrinkage from a truncated crawl.
 
 A sitemap proves coverage only of the declared URL list. Link traversal covers
 only same-origin, query-free HTML reachable through the extraction boundary.

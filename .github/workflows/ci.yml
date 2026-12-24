@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.14"
+          enable-cache: true
+      - name: Install locked development and research environment
+        run: uv sync --locked --python 3.14 --extra dev --extra research
+      - name: Run default test suite with coverage gate
+        run: uv run --python 3.14 --extra dev --extra research pytest tests/ --cov=src --cov-fail-under=90
+      - name: Ruff lint
+        run: uv run --python 3.14 --extra dev ruff check src tests
+      - name: Ruff format check
+        run: uv run --python 3.14 --extra dev ruff format --check src tests
+      - name: Compile sources, tests, and scripts
+        run: uv run --python 3.14 python -m compileall -q src tests scripts
+      - name: Validate skill packages
+        run: uv run --python 3.14 --extra dev --extra research python -m skillarum validate --json output/skills/*/*/SKILL.md skills/*/SKILL.md
+      - name: Validate research ledgers and manuscript
+        run: uv run --python 3.14 --extra dev --extra research python -m skillarum research validate --json
+      - name: Verify authored cube combinatorics
+        run: python3 skills/math4wisdom-cube/scripts/verify_combinatorics.py --brief

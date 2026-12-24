@@ -45,7 +45,7 @@ with TemporaryDirectory() as tmp, serve_fixture() as url:
     profile = work / "profile.yaml"
     profile.write_text(
         f"id: fixture\nname: Local fixture\nbase_url: {url}\n"
-        "crawl:\n  allow_private_hosts: true\n  requests_per_second: 20\n"
+        "crawl:\n  allow_private_hosts: true\n  min_delay_seconds: 0.05\n"
         "targets:\n  - id: page\n    name: Fixture Page\n    urls: ['/page']\n",
         encoding="utf-8",
     )
@@ -75,8 +75,8 @@ the hydration hook. Match pandoc-crossref to the installed Pandoc version.
 
 ```bash
 # Run from the root of the separate docxology/template checkout.
-uv run --locked python scripts/pipeline/stage_03_render.py --project working/Skillarum
-uv run --locked python scripts/pipeline/stage_04_validate.py --project working/Skillarum
+uv run --locked python scripts/pipeline/stage_03_render.py --project projects/working/Skillarum
+uv run --locked python scripts/pipeline/stage_04_validate.py --project projects/working/Skillarum
 ```
 
 Run the local research build first. Template Stage 03 consumes the hydrated

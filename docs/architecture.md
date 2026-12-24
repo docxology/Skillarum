@@ -57,7 +57,7 @@ The following modules handle distinct aspects of the pipeline:
 **Trust boundary**: Serves only validated, rendered skill packages; no dynamic execution of skill content occurs.
 
 ### `quarantine.py`
-**Responsibility**: Quarantine-then-promote for refreshed skill drafts. When a refreshed draft differs from the cached canonical draft, it is quarantined for that run only and becomes canonical only after a second clean regeneration confirms it. Prevents flaky or failed LLM refreshes from silently replacing good skills.
+**Responsibility**: Quarantine-then-promote for refreshed skill drafts. During `--refresh`, a draft that differs from the target's canonical record is quarantined for that run only and becomes canonical only after a second clean regeneration confirms it. Prevents flaky or failed LLM refreshes from silently replacing good skills.
 
 **Trust boundary**: Cached drafts are assumed-good state; refreshed drafts are suspect until proven stable across multiple generations.
 

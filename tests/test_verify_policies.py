@@ -127,3 +127,32 @@ def test_verify_rejects_hostile_skill(tmp_path):
     policy_check = next(c for c in report["checks"] if c["name"] == "policy")
     assert policy_check["ok"] is False
     assert policy_check["error_count"] >= 1
+
+
+def test_verify_json_package_failure_uses_name_key(tmp_path):
+    bad = tmp_path / "invalid" / "SKILL.md"
+    bad.parent.mkdir()
+    bad.write_text("# no frontmatter here\n", encoding="utf-8")
+    proc = _run_cli("verify", str(bad), "--json")
+    assert proc.returncode == 1
+    report = json.loads(proc.stdout)
+    check = report["checks"][0]
+    assert check["name"] == "package_validation"
+    assert check["ok"] is False
+    assert "check" not in check
+
+
+def test_verify_json_body_failure_uses_name_key(tmp_path):
+    bad = tmp_path / "body" / "SKILL.md"
+    bad.parent.mkdir()
+    bad.write_text(
+        '---\nname: bodytest\ndescription: "Body test"\n---\n\nOnly prose.\n',
+        encoding="utf-8",
+    )
+    proc = _run_cli("verify", str(bad), "--json")
+    assert proc.returncode == 1
+    report = json.loads(proc.stdout)
+    check = report["checks"][0]
+    assert check["name"] == "generation_body"
+    assert check["ok"] is False
+    assert "check" not in check

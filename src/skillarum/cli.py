@@ -832,7 +832,7 @@ def main(argv: list[str] | None = None) -> int:
                     "skill": str(skill_path),
                     "checks": [
                         {
-                            "check": "package_validation",
+                            "name": "package_validation",
                             "ok": False,
                             "error": str(exc),
                         }
@@ -848,7 +848,7 @@ def main(argv: list[str] | None = None) -> int:
                 validate_generated_body(body, provider_output=False)
                 checks.append({"name": "generation_body", "ok": True})
             except (OSError, ValueError, RuntimeError) as exc:
-                results = [{"check": "generation_body", "ok": False, "error": str(exc)}]
+                results = [{"name": "generation_body", "ok": False, "error": str(exc)}]
                 report = {"ok": False, "skill": str(skill_path), "checks": results}
                 if args.json:
                     _json_dump(report)

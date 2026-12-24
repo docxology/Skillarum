@@ -29,9 +29,10 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
 
 def quarantine_slot_path(draft_cache_path: Path) -> Path:
     """Quarantine slot for one draft cache file (sibling .quarantine.json)."""
-    return draft_cache_path.with_name(
-        draft_cache_path.name.replace(".json", ".quarantine.json")
-    )
+    name = draft_cache_path.name
+    if name.endswith(".json"):
+        return draft_cache_path.with_name(name[: -len(".json")] + ".quarantine.json")
+    return draft_cache_path.with_name(name + ".quarantine.json")
 
 
 def quarantine_refreshed_draft(

@@ -88,6 +88,14 @@ refreshed cache and `refresh_diff` records the removal either way. Bundle
 records carry `absent_urls` and an `incomplete` flag so consumers can
 distinguish a real shrinkage from a truncated crawl.
 
+Draft regeneration during `--refresh` uses the same quarantine safeguard. A
+freshly generated draft that differs from the target's canonical draft is
+written to a `.quarantine.json` slot and the canonical draft is rendered for
+that run. A second identical regeneration promotes the confirmed payload,
+updates the canonical record, and removes the slot. The canonical record is
+the stable per-target `.cache/drafts/*.canonical` file; per-corpus draft
+caches stay untouched until promotion.
+
 A sitemap proves coverage only of the declared URL list. Link traversal covers
 only same-origin, query-free HTML reachable through the extraction boundary.
 Neither proves coverage of unlinked, private, dynamically rendered, or non-HTML

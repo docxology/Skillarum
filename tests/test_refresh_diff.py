@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 from skillarum.cli import main
-from skillarum.models import CrawlConfig, SourceProfile, TargetSpec
+from skillarum.models import CrawlConfig, RetryConfig, SourceProfile, TargetSpec
 from skillarum.pipeline import bundle_refresh_diff, run_profile
 
 
@@ -272,9 +272,16 @@ def test_refresh_preserves_cache_when_crawl_is_degraded(httpserver, tmp_path):
 
     state["page2"] = "broken"
     degraded_paths = run_profile(profile, output_dir=tmp_path, refresh=True)
-    manifest = json.loads(next((tmp_path / "runs").glob("*/manifest.json")).read_text())
+    manifest_path = max(
+        (tmp_path / "runs").glob("*/manifest.json"),
+        key=lambda path: path.stat().st_mtime,
+    )
+    manifest = json.loads(manifest_path.read_text())
     assert manifest["refresh_degraded"] == {"t": True}
     assert manifest["refresh_diff"]["t"]["removed"]
+    assert manifest["acquisition_metrics"]["requests"] == manifest["request_count"]
+    acquire = json.loads((manifest_path.parent / "01_acquire" / "t.json").read_text())
+    assert acquire["request_count"] == manifest["request_count"]
     # The cached bundle was not clobbered by the degraded refresh.
     assert len(json.loads(cache_file.read_text())["bundle"]["pages"]) == 2
     # The rendered package must also keep the complete page set rather than
@@ -294,4 +301,54 @@ def test_refresh_preserves_cache_when_crawl_is_degraded(httpserver, tmp_path):
     manifest = json.loads(next((tmp_path / "runs").glob("*/manifest.json")).read_text())
     assert manifest["refresh_degraded"] == {"t": False}
     # A definitive absence propagates the deletion into the cache.
+    assert len(json.loads(cache_file.read_text())["bundle"]["pages"]) == 1
+
+
+def test_refresh_retains_bundle_when_entire_crawl_fails(httpserver, tmp_path):
+    """A complete transient outage during --refresh keeps the cached bundle
+    instead of aborting the run, and records the failure in the manifest."""
+    from werkzeug.wrappers import Response
+
+    state = {"healthy": True}
+
+    def page_handler(_request):  # type: ignore[no-untyped-def]
+        if state["healthy"]:
+            return Response(
+                "<html><head><title>Only</title></head><body><main>"
+                "Retained content</main></body></html>",
+                content_type="text/html",
+            )
+        return Response(status=500)
+
+    httpserver.expect_request("/page").respond_with_handler(page_handler)
+    profile = SourceProfile(
+        id="outage",
+        name="Outage",
+        base_url=httpserver.url_for("/"),
+        crawl=CrawlConfig(
+            respect_robots=False,
+            allow_private_hosts=True,
+            retry=RetryConfig(
+                max_attempts=1, base_delay_seconds=0.0, max_delay_seconds=0.0
+            ),
+        ),
+        targets=(TargetSpec(id="t", name="T", urls=("/page",)),),
+    )
+    run_profile(profile, output_dir=tmp_path)
+
+    state["healthy"] = False
+    rendered = run_profile(profile, output_dir=tmp_path, refresh=True)
+    manifest_path = max(
+        (tmp_path / "runs").glob("*/manifest.json"),
+        key=lambda path: path.stat().st_mtime,
+    )
+    manifest = json.loads(manifest_path.read_text())
+    assert manifest["refresh_degraded"] == {"t": True}
+    assert manifest["refresh_warnings"]["t"]
+    assert manifest["refresh_diff"]["t"]["error"]
+    assert manifest["acquisition_metrics"]["requests"] == manifest["request_count"]
+    rendered_manifest = json.loads((rendered[0].parent / "manifest.json").read_text())
+    assert len(rendered_manifest["pages"]) == 1
+    assert "Retained content" in rendered[0].read_text(encoding="utf-8")
+    cache_file = next((tmp_path / ".cache" / "bundles").glob("outage--t-*.json"))
     assert len(json.loads(cache_file.read_text())["bundle"]["pages"]) == 1

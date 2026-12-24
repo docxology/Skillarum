@@ -11,7 +11,7 @@ from typing import Any, Iterable, Mapping
 from urllib.parse import urlparse
 
 from .config import load_profile
-from .crawler import ConditionalEntry, WebsiteCrawler
+from .crawler import ConditionalEntry, CrawlError, WebsiteCrawler
 from .generators import (
     SkillGenerator,
     _sanitize_error,
@@ -28,6 +28,11 @@ from .models import (
     TargetSpec,
 )
 from .prepare import prepare_corpus
+from .quarantine import (
+    confirm_quarantined_draft,
+    quarantine_refreshed_draft,
+    quarantine_slot_path,
+)
 from .render import render_skill, write_skill_index
 from .utils import (
     artifact_name,
@@ -348,6 +353,58 @@ def _draft_cache_path(
     )
 
 
+def _canonical_draft_path(
+    cache_root: Path,
+    profile: SourceProfile,
+    target: TargetSpec,
+    generator_fingerprint: str,
+) -> Path:
+    """Stable per-target record of the last promoted canonical draft."""
+    return (
+        cache_root
+        / "drafts"
+        / (
+            f"{slugify(profile.id)}--{slugify(target.id)}--"
+            f"{generator_fingerprint[:20]}.canonical"
+        )
+    )
+
+
+def _load_canonical_draft(
+    path: Path,
+    *,
+    generator_fingerprint: str,
+    profile_fingerprint: str,
+    target_id: str,
+    target_fingerprint: str,
+) -> SkillDraft | None:
+    if not path.exists() or path.is_symlink():
+        return None
+    try:
+        payload = _read_json(path)
+        if (
+            payload.get("cache_version") != CACHE_VERSION
+            or payload.get("pipeline_version") != PIPELINE_VERSION
+            or payload.get("generator_fingerprint") != generator_fingerprint
+            or payload.get("profile_fingerprint") != profile_fingerprint
+            or payload.get("target_id") != target_id
+            or payload.get("target_fingerprint") != target_fingerprint
+        ):
+            return None
+        draft_payload = payload["draft"]
+        if payload.get("draft_sha256") != sha256_json(draft_payload):
+            return None
+        draft = SkillDraft.from_payload(draft_payload)
+        validate_generated_body(
+            draft.body,
+            provider_output=draft.generator != "deterministic",
+            description=draft.description,
+        )
+        return draft
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+        return None
+
+
 def _cached_draft(
     path: Path,
     *,
@@ -415,6 +472,38 @@ def _write_draft_cache(
             "draft": draft_payload,
         },
     )
+
+
+def _draft_comparison_payload(draft: SkillDraft) -> dict[str, Any]:
+    """Draft payload minus volatile trace timing for refresh comparison."""
+    payload = draft.to_payload()
+    payload.pop("trace", None)
+    return payload
+
+
+def _quarantine_refreshed_draft(
+    canonical_path: Path,
+    refreshed_payload: dict[str, Any],
+    refreshed_sha256: str,
+    canonical_sha256: str,
+) -> bool:
+    """Record or confirm a quarantined refresh; True once it may be promoted.
+
+    The canonical record is left untouched on a first divergence. A matching
+    second regeneration reaches the confirmation threshold, removes the slot,
+    and returns True so the caller can publish the confirmed payload.
+    """
+    slot = quarantine_slot_path(canonical_path)
+    if slot.is_file():
+        state = confirm_quarantined_draft(canonical_path, refreshed_sha256)
+        if state.get("promoted"):
+            return True
+        if not state.get("stale"):
+            return False
+    quarantine_refreshed_draft(
+        canonical_path, refreshed_payload, refreshed_sha256, canonical_sha256
+    )
+    return False
 
 
 def _run_id(
@@ -635,6 +724,7 @@ def run_profile(
     acquired_bundles: list[BundleRecord] = []
     refresh_diffs: dict[str, dict[str, Any]] = {}
     refresh_degraded_by_target: dict[str, bool] = {}
+    refresh_warnings: dict[str, str] = {}
 
     try:
         fetch_cache_file = _fetch_cache_path(cache_root)
@@ -673,19 +763,29 @@ def run_profile(
                     )
                     acquisition_cache_hit = bundle is not None
                     crawled_bundle: BundleRecord | None = None
+                    crawl_error: str | None = None
                     degraded = False
                     if bundle is None:
-                        crawled_bundle = crawler.crawl(target)
-                        _store_fetch_cache(cache_root, crawler.fetch_cache)
+                        try:
+                            crawled_bundle = crawler.crawl(target)
+                            _store_fetch_cache(cache_root, crawler.fetch_cache)
+                        except CrawlError as exc:
+                            if not (refresh and previous_bundle is not None):
+                                raise
+                            crawl_error = _sanitize_error(exc)
                         degraded = bool(
                             refresh
                             and previous_bundle is not None
-                            and _refresh_is_degraded(previous_bundle, crawled_bundle)
+                            and (
+                                crawl_error is not None
+                                or crawled_bundle is None
+                                or _refresh_is_degraded(previous_bundle, crawled_bundle)
+                            )
                         )
                         if degraded:
-                            # Never publish a truncated crawl: the complete
-                            # cached bundle retained above drives this run's
-                            # prepare, generate, and render stages.
+                            # Never publish a truncated or empty crawl: the
+                            # complete cached bundle retained above drives this
+                            # run's prepare, generate, and render stages.
                             assert previous_bundle is not None
                             bundle = previous_bundle
                             acquisition_cache_hit = True
@@ -694,10 +794,14 @@ def run_profile(
                                 target_id=target.id,
                                 refresh_degraded=True,
                                 note=(
-                                    "refresh crawl was not faithful to the previous "
-                                    "bundle; the previous cached bundle is retained "
-                                    "and rendered for this run"
+                                    "refresh crawl failed; the previous cached "
+                                    "bundle is retained and rendered for this run"
+                                    if crawl_error is not None
+                                    else "refresh crawl was not faithful to the "
+                                    "previous bundle; the previous cached bundle is "
+                                    "retained and rendered for this run"
                                 ),
+                                **({"error": crawl_error} if crawl_error else {}),
                             )
                         else:
                             bundle = crawled_bundle
@@ -710,13 +814,20 @@ def run_profile(
                             )
                     if refresh:
                         refresh_degraded_by_target[target.id] = degraded
-                        refresh_diffs[target.id] = bundle_refresh_diff(
-                            previous_bundle,
-                            crawled_bundle if crawled_bundle is not None else bundle,
-                        )
-                    acquired_bundles.append(
-                        crawled_bundle if crawled_bundle is not None else bundle
-                    )
+                        if crawl_error is not None:
+                            refresh_diffs[target.id] = {
+                                "had_previous": previous_bundle is not None,
+                                "error": crawl_error,
+                            }
+                            refresh_warnings[target.id] = crawl_error
+                        else:
+                            refresh_diffs[target.id] = bundle_refresh_diff(
+                                previous_bundle,
+                                crawled_bundle
+                                if crawled_bundle is not None
+                                else bundle,
+                            )
+                    acquired_bundles.append(bundle)
                     target_slug = slugify(target.id)
                     _write_json(
                         run_root / "01_acquire" / f"{target_slug}.json",
@@ -747,6 +858,9 @@ def run_profile(
                         corpus_fingerprint,
                         generator_fingerprint,
                     )
+                    canonical_draft_file = _canonical_draft_path(
+                        cache_root, profile, target, generator_fingerprint
+                    )
                     transition("generating", target_id=target.id)
                     draft = (
                         None
@@ -762,8 +876,66 @@ def run_profile(
                         )
                     )
                     process_cache_hit = draft is not None
+                    quarantined: Path | None = None
                     if draft is None:
-                        draft = active_generator.generate(corpus)
+                        generated = active_generator.generate(corpus)
+                        generated = _enforce_target_name(generated, corpus.skill_name)
+                        generated = _apply_target_description(generated, target)
+                        generated = _ensure_trace(
+                            generated,
+                            active_generator,
+                            _generator_cache_key(active_generator),
+                        )
+                        promoted = True
+                        if refresh and previous_bundle is not None:
+                            canonical_draft = _load_canonical_draft(
+                                canonical_draft_file,
+                                generator_fingerprint=generator_fingerprint,
+                                profile_fingerprint=profile_fingerprint,
+                                target_id=target.id,
+                                target_fingerprint=target.fingerprint(),
+                            )
+                            if canonical_draft is not None:
+                                canonical_sha = sha256_json(
+                                    _draft_comparison_payload(canonical_draft)
+                                )
+                                refreshed_payload = _draft_comparison_payload(generated)
+                                refreshed_sha = sha256_json(refreshed_payload)
+                                if refreshed_sha != canonical_sha:
+                                    promoted = _quarantine_refreshed_draft(
+                                        canonical_draft_file,
+                                        refreshed_payload,
+                                        refreshed_sha,
+                                        canonical_sha,
+                                    )
+                                    if not promoted:
+                                        draft = canonical_draft
+                                        quarantined = quarantine_slot_path(
+                                            canonical_draft_file
+                                        )
+                        if promoted:
+                            draft = generated
+                            _write_draft_cache(
+                                draft_cache_file,
+                                draft,
+                                corpus_fingerprint=corpus_fingerprint,
+                                generator_fingerprint=generator_fingerprint,
+                                generation_config_fingerprint=generation_config_fingerprint,
+                                profile_fingerprint=profile_fingerprint,
+                                target_id=target.id,
+                                target_fingerprint=target.fingerprint(),
+                            )
+                            _write_draft_cache(
+                                canonical_draft_file,
+                                draft,
+                                corpus_fingerprint=corpus_fingerprint,
+                                generator_fingerprint=generator_fingerprint,
+                                generation_config_fingerprint=generation_config_fingerprint,
+                                profile_fingerprint=profile_fingerprint,
+                                target_id=target.id,
+                                target_fingerprint=target.fingerprint(),
+                            )
+                    else:
                         draft = _enforce_target_name(draft, corpus.skill_name)
                         draft = _apply_target_description(draft, target)
                         draft = _ensure_trace(
@@ -772,7 +944,7 @@ def run_profile(
                             _generator_cache_key(active_generator),
                         )
                         _write_draft_cache(
-                            draft_cache_file,
+                            canonical_draft_file,
                             draft,
                             corpus_fingerprint=corpus_fingerprint,
                             generator_fingerprint=generator_fingerprint,
@@ -781,13 +953,28 @@ def run_profile(
                             target_id=target.id,
                             target_fingerprint=target.fingerprint(),
                         )
-                    else:
-                        draft = _enforce_target_name(draft, corpus.skill_name)
-                        draft = _apply_target_description(draft, target)
-                        draft = _ensure_trace(
-                            draft,
-                            active_generator,
-                            _generator_cache_key(active_generator),
+                    if quarantined is not None and previous_bundle is not None:
+                        # The divergent draft is held; retain the complete
+                        # previous bundle and corpus so the rendered package
+                        # stays exactly as it was before the refresh.
+                        bundle = previous_bundle
+                        corpus = prepare_corpus(
+                            bundle,
+                            max_chars_per_page=profile.extraction.max_chars_per_page,
+                            profile_fingerprint=profile_fingerprint,
+                        )
+                        corpus_fingerprint = corpus.fingerprint(
+                            include_retrieval=include_retrieval
+                        )
+                        if acquired_bundles:
+                            acquired_bundles[-1] = previous_bundle
+                        _write_json(
+                            run_root / "01_acquire" / f"{target_slug}.json",
+                            bundle.to_dict(),
+                        )
+                        _write_json(
+                            run_root / "02_prepare" / f"{target_slug}.json",
+                            corpus.to_payload(),
                         )
                     process_path = run_root / "03_process" / f"{target_slug}.json"
                     process_payload = draft.to_payload()
@@ -797,6 +984,10 @@ def run_profile(
                             "generator_fingerprint": generator_fingerprint,
                             "generation_config_fingerprint": generation_config_fingerprint,
                             "cache_hit": process_cache_hit,
+                            "quarantined": quarantined is not None,
+                            "quarantine_slot": str(quarantined)
+                            if quarantined is not None
+                            else None,
                         }
                     )
                     _write_json(process_path, process_payload)
@@ -926,6 +1117,7 @@ def run_profile(
                 "refresh": refresh,
                 "refresh_diff": refresh_diffs,
                 "refresh_degraded": refresh_degraded_by_target,
+                "refresh_warnings": refresh_warnings,
                 "evidence_origin": origin,
                 "skill_index": str(index_path),
                 "targets": [str(path) for path in rendered],
@@ -967,6 +1159,7 @@ def run_profile(
             "refresh": refresh,
             "refresh_diff": refresh_diffs,
             "refresh_degraded": refresh_degraded_by_target,
+            "refresh_warnings": refresh_warnings,
             "targets": [str(path) for path in rendered],
             "target_records": render_records,
         }

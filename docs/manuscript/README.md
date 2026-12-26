@@ -54,3 +54,11 @@ See [AGENTS.md](AGENTS.md) for the token, claim, and figure rules, and
 flow.
 
 `00_standard_overview.md` is the static overview listed under `files:` in `config.yaml` for the docxology public-repository standard check; the tokenized scientific sections remain authoritative and are hydrated at render time.
+
+## Figure generation prerequisite
+
+Figures referenced from manuscript sources as `../../output/figures/*.png`
+are generated build artifacts, not committed snapshots. The research build
+command above (and `generate_figures`) writes them under `output/figures/`.
+Link checks should scope generated `output/figures/` targets to this
+documented generation step.

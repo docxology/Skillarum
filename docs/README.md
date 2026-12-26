@@ -93,3 +93,7 @@ interval plots, point data, and accessibility.
 
 The [agentic and manuscript revision](review-agentic-2026-09-07.md) records the
 subsequent methods, figure, binding, MCP, operator-skill, and final verification work.
+
+## API reference
+
+- [API reference](api/README.md) and [generated module index](api/index.md).

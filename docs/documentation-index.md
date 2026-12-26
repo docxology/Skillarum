@@ -1,4 +1,4 @@
-# Documentation index — compliance-Skillarum
+# Documentation index — Skillarum
 
 | Document | Purpose |
 | --- | --- |

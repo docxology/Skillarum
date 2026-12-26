@@ -1,4 +1,4 @@
-# Verification — compliance-Skillarum
+# Verification — Skillarum
 
 Run these checks from a clean checkout:
 

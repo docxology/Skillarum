@@ -52,3 +52,5 @@ accessibility metadata live in [`../../data/cover.yaml`](../../data/cover.yaml).
 See [AGENTS.md](AGENTS.md) for the token, claim, and figure rules, and
 [`../evaluation.md`](../evaluation.md) for evidence tiers and the publication
 flow.
+
+`00_standard_overview.md` is the static overview listed under `files:` in `config.yaml` for the docxology public-repository standard check; the tokenized scientific sections remain authoritative and are hydrated at render time.

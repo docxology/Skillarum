@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "skillarum"
 description = "Scrape selected website pages, render portable agent skills, and evaluate provenance"
 requires-python = ">=3.11"
-dynamic = ["version"]
+version = "0.3.1"
 dependencies = [
     "beautifulsoup4>=4.12",
     "httpx>=0.27",
@@ -28,9 +28,6 @@ skillarum = "skillarum.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[tool.setuptools.dynamic]
-version = { attr = "skillarum.__version__" }
 
 [tool.ruff.lint]
 # Preserve the rules checked before Ruff 0.16 expanded its defaults.

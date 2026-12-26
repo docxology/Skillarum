@@ -61,3 +61,6 @@ rendering:
 manuscript_bindings:
   forbid_numeric_prose: true
   require_sec_labels: true
+
+files:
+  - 00_standard_overview.md

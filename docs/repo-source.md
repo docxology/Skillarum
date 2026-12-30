@@ -22,7 +22,10 @@ Only present markers appear in the returned mapping.
 
 `extract_readme_commands(repo_path)` pulls shell commands mentioned in the
 README (`$ cmd` prefixed lines and fenced `sh`/`bash`/`shell` blocks), in
-order, deduplicated. These become setup/usage hints for agents.
+order, deduplicated. It reads every line in a shell block, skips comments and
+blank lines, and joins backslash continuations. An unfinished continuation is
+discarded at the end of the block. The resulting hints are untrusted text.
+The extractor never runs them.
 
 ## Corpus text
 

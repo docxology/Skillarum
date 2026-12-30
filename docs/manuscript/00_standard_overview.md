@@ -1,6 +1,8 @@
-# Overview
+# Overview {#sec:overview}
 
-**Skillarum: Conditionally Reproducible Website-to-Agent-Skill Compilation** (version 0.3.1).
+**Skillarum: Conditionally Reproducible Website-to-Agent-Skill Compilation**
+
+[`config.yaml`](config.yaml) records the paper version.
 
 Skillarum compiles selected website pages into portable agent skills and evaluates
 provenance, fallback generation, integrity validation, and evidence-gated reporting.

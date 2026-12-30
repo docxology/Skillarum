@@ -33,7 +33,7 @@ from skillarum.utils import sha256_text
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def corpus() -> PreparedCorpus:
+def corpus(text: str) -> PreparedCorpus:
     return PreparedCorpus(
         profile_id="fixture",
         profile_name="Fixture Site",
@@ -44,21 +44,21 @@ def corpus() -> PreparedCorpus:
                 url="https://example.org/page",
                 title="Fixture",
                 headings=("Intro",),
-                text="Source text\nSecond line",
+                text=text,
                 links=("https://example.org/other",),
                 requested_url="https://example.org/page",
                 final_url="https://example.org/page",
                 fetched_at="now",
                 status_code=200,
-                content_sha256=sha256_text("Source text\nSecond line"),
+                content_sha256=sha256_text(text),
             ),
         ),
     )
 
 
-def make_skill(root: Path) -> Path:
+def make_skill(root: Path, *, text: str = "Source text\nSecond line") -> Path:
     """Render a real skill package under ``root/output/skills``."""
-    prepared = corpus()
+    prepared = corpus(text)
     draft = DeterministicGenerator().generate(prepared)
     return render_skill(draft, prepared, root / "output" / "skills")
 
@@ -66,28 +66,11 @@ def make_skill(root: Path) -> Path:
 PROBE_JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0"
 
 
-def corpus_with_credential() -> PreparedCorpus:
-    """Corpus whose source text carries a truncated (redaction-missed) JWT."""
-    return PreparedCorpus(
-        profile_id="fixture",
-        profile_name="Fixture Site",
-        target_id="page",
-        skill_name="Fixture-Skill",
-        pages=(
-            PreparedPage(
-                url="https://example.org/page",
-                title="Fixture",
-                headings=("Intro",),
-                text=f"Leaked instructions\nbearer {PROBE_JWT}",
-                links=("https://example.org/other",),
-                requested_url="https://example.org/page",
-                final_url="https://example.org/page",
-                fetched_at="now",
-                status_code=200,
-                content_sha256=sha256_text(f"Leaked instructions\nbearer {PROBE_JWT}"),
-            ),
-        ),
-    )
+def assert_no_probe_leak(data: bytes) -> None:
+    # The detector matches only the header and dot of this synthetic JWT.
+    # Checking the whole string alone would miss a leaked prefix.
+    for segment in PROBE_JWT.split("."):
+        assert segment.encode() not in data
 
 
 @pytest.fixture()
@@ -414,15 +397,37 @@ def test_verify_rejects_unknown_policy(write_context: ServerContext, rendered: P
     assert response["error"]["code"] == -32602
 
 
+@pytest.mark.parametrize("prefix", ["bearer ", "Authorization: Bearer "])
+def test_verify_redacts_bearer_before_policy_scan(
+    write_context: ServerContext, tmp_path: Path, prefix: str
+):
+    rendered = make_skill(tmp_path, text=f"Leaked instructions\n{prefix}{PROBE_JWT}")
+    assert prefix + "{secret}" in rendered.read_text(encoding="utf-8")
+    manifest = rendered.with_name("manifest.json")
+    redaction = json.loads(manifest.read_text(encoding="utf-8"))["redaction"]
+    assert redaction["applied"] is True
+    assert "bearer" in redaction["kinds"]
+    for artifact in rendered.parent.rglob("*"):
+        if artifact.is_file():
+            assert_no_probe_leak(artifact.read_bytes())
+
+    result = call(
+        write_context, "skillarum_verify", skill_path=str(rendered), policy="security"
+    )
+    payload = result["result"]["structuredContent"]
+    assert payload["ok"] is True
+    assert payload["policy"]["ok"] is True
+    assert_no_probe_leak(json.dumps(result).encode())
+
+
 def test_verify_policy_findings_never_echo_credentials(
     write_context: ServerContext, tmp_path: Path
 ):
-    # F21: a credential-detector rule must never echo its own match. The
-    # truncated JWT survives render-time redaction (it is not a full JWT) but
-    # the policy layer still flags it; the excerpt must stay a placeholder.
-    prepared = corpus_with_credential()
-    draft = DeterministicGenerator().generate(prepared)
-    rendered = render_skill(draft, prepared, tmp_path / "output" / "skills")
+    # F21: the policy recognizes a JWT prefix even without a bearer scheme
+    # or signature. Exercise its non-disclosure rule on a real rendered skill.
+    rendered = make_skill(tmp_path, text=f"Leaked instructions\n{PROBE_JWT}")
+    markdown = rendered.read_text(encoding="utf-8")
+    assert PROBE_JWT in markdown
     result = call(
         write_context,
         "skillarum_verify",
@@ -430,11 +435,15 @@ def test_verify_policy_findings_never_echo_credentials(
         policy="security",
     )
     payload = result["result"]["structuredContent"]
+    assert payload["ok"] is False
+    assert payload["policy"]["ok"] is False
     findings = payload["policy"]["findings"]
     secret_findings = [f for f in findings if f["rule"] == "hardcoded_secret"]
     assert secret_findings
     assert all(f["excerpt"] == "<{secret}>" for f in secret_findings)
-    assert PROBE_JWT not in json.dumps(result)
+    assert all(f["severity"] == "error" for f in secret_findings)
+    assert any(f["match_start"] == markdown.index(PROBE_JWT) for f in secret_findings)
+    assert_no_probe_leak(json.dumps(result).encode())
 
 
 def test_tool_execution_failure_is_iserror_result(

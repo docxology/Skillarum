@@ -119,6 +119,21 @@ def test_profile_validation_rejects_slugified_target_collisions() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    "host",
+    ["100.64.0.0", "100.64.0.1", "100.127.255.255", "[::ffff:100.64.0.1]"],
+)
+def test_shared_space_is_not_public(host: str) -> None:
+    url = f"https://{host}/"
+    assert not is_public_http_url(url)
+    assert is_public_http_url(url, allow_private=True)
+
+
+def test_global_neighbors_of_shared_space_remain_public() -> None:
+    assert is_public_http_url("https://100.63.255.255/")
+    assert is_public_http_url("https://100.128.0.0/")
+
+
 def test_mapped_ipv6_private_destinations_are_rejected() -> None:
     """Negative control for the IPv4-mapped IPv6 loopback bypass: on some
     supported CPython patch levels is_private misses the embedded IPv4

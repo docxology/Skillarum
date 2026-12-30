@@ -81,6 +81,50 @@ def test_readme_commands_extracted(sample_repo):
     assert "uv run pytest -q" in commands
 
 
+def test_readme_commands_cover_full_blocks_and_join_continuations(tmp_path):
+    readme = (
+        "$ example setup\n"
+        "```bash\n"
+        "# setup\n"
+        "example setup\n"
+        "cd example\n"
+        "example build \\\n"
+        "  --mode local \\\n"
+        "  --offline\n"
+        "\n"
+        "$ example check\n"
+        "```\n"
+        "```python\n"
+        "print('ignored')\n"
+        "```\n"
+        "~~~shell title=example\n"
+        "./check-local\n"
+        "example final\n"
+        "unfinished \\\n"
+        "~~~\n"
+        "Plain prose.\n"
+    )
+    (tmp_path / "README.md").write_text(readme, encoding="utf-8")
+    expected = [
+        "example setup",
+        "cd example",
+        "example build --mode local --offline",
+        "example check",
+        "./check-local",
+        "example final",
+    ]
+    assert extract_readme_commands(tmp_path) == expected
+    hints = repo_context_text(tmp_path).split("<readme_commands>\n")[1]
+    assert hints.split("\n</readme_commands>")[0].splitlines() == expected
+
+
+def test_continued_readme_hints_stay_complete_and_deduplicated(tmp_path):
+    option = "x" * 125
+    text = f"```sh\nexample \\\n --label {option}\n```\n$ example --label {option}\n"
+    (tmp_path / "readme.md").write_text(text, encoding="utf-8")
+    assert extract_readme_commands(tmp_path) == [f"example --label {option}"]
+
+
 def test_venv_files_excluded_from_context(sample_repo):
     context = repo_context_text(sample_repo)
     assert "junk.py" not in context

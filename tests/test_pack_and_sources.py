@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import zipfile
 
 
@@ -10,9 +11,7 @@ def test_pack_gated_on_validation(rendered_skill, tmp_path):
     out = tmp_path / "packed.zip"
     code = __import__("subprocess").run(
         [
-            "uv",
-            "run",
-            "python",
+            sys.executable,
             "-m",
             "skillarum",
             "pack",
@@ -45,9 +44,7 @@ def test_pack_refuses_invalid_skill(rendered_skill, tmp_path):
         fh.write("\ntampered\n")
     code = __import__("subprocess").run(
         [
-            "uv",
-            "run",
-            "python",
+            sys.executable,
             "-m",
             "skillarum",
             "pack",
@@ -76,9 +73,7 @@ def test_pack_refuses_package_with_symlink(rendered_skill, tmp_path):
     out = tmp_path / "packed.zip"
     code = __import__("subprocess").run(
         [
-            "uv",
-            "run",
-            "python",
+            sys.executable,
             "-m",
             "skillarum",
             "pack",

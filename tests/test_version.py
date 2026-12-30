@@ -1,4 +1,4 @@
-"""Version reporting contract: a single constant, reflected everywhere."""
+"""Keep the declared package version, module constant and CLI in sync."""
 
 from __future__ import annotations
 
@@ -21,11 +21,8 @@ def test_dunder_version_is_a_string() -> None:
 
 def test_pyproject_version_matches_package_constant() -> None:
     data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    # pyproject must not carry a second hand-maintained copy of the version
-    assert "version" not in data["project"]
-    assert "version" in data["project"]["dynamic"]
-    attr = data["tool"]["setuptools"]["dynamic"]["version"]["attr"]
-    assert attr == "skillarum.__version__"
+    assert "version" not in data["project"].get("dynamic", [])
+    assert data["project"]["version"] == skillarum.__version__
 
 
 def test_cli_reports_version() -> None:
@@ -44,14 +41,11 @@ def test_cli_reports_version() -> None:
 
 
 def test_installed_metadata_matches_constant_if_built() -> None:
-    """When the package is installed in the active environment, metadata must
-    be sourced from the same constant (setuptools dynamic version)."""
-    try:
-        from importlib.metadata import version
-    except ImportError:  # pragma: no cover
-        pytest.skip("importlib.metadata unavailable")
+    """An installed distribution must agree with the runtime version."""
+    from importlib.metadata import PackageNotFoundError, version
+
     try:
         installed = version("skillarum")
-    except Exception:
+    except PackageNotFoundError:
         pytest.skip("skillarum not installed in this environment")
     assert installed == skillarum.__version__

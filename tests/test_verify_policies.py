@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 
 import pytest
 
@@ -12,7 +13,7 @@ from skillarum.policies import run_policy, run_policies
 
 def _run_cli(*argv: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["uv", "run", "python", "-m", "skillarum", *argv],
+        [sys.executable, "-m", "skillarum", *argv],
         capture_output=True,
         text=True,
         timeout=300,

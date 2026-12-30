@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -128,9 +129,7 @@ def test_install_cli_end_to_end(rendered_skill, tmp_path):
     env.pop("VIRTUAL_ENV", None)
     proc = subprocess.run(
         [
-            "uv",
-            "run",
-            "python",
+            sys.executable,
             "-m",
             "skillarum",
             "install",

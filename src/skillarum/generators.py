@@ -94,6 +94,9 @@ def _sanitize_error(error: BaseException) -> str:
         secret = os.getenv(secret_name)
         if secret:
             message = message.replace(secret, "[REDACTED]")
+    # Scrub the intact header before a diagnostic replacement can hide
+    # its scheme or a nested assignment label from the credential scanner.
+    message, _ = redact_secrets(message)
     message = re.sub(r"(?i)(bearer\s+)[^\s,;]+", r"\1[REDACTED]", message)
     message = re.sub(
         r"(?i)((?:api[_-]?key|authorization|token|secret)[=:]\s*)[^\s,;]+",

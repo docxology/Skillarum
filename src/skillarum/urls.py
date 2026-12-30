@@ -67,7 +67,8 @@ def _forbidden_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
         address = address.ipv4_mapped
     return bool(
-        address.is_private
+        not address.is_global  # Includes shared IPv4 space (100.64.0.0/10).
+        or address.is_private
         or address.is_loopback
         or address.is_link_local
         or address.is_reserved

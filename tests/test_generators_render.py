@@ -505,3 +505,35 @@ def test_package_validation_rejects_oversize_files(tmp_path) -> None:
     )
     with pytest.raises(ValueError, match="validation read bound"):
         validate_skill_package(path)
+
+
+def test_render_scrubs_overlapping_credentials_in_complete_package(tmp_path):
+    from dataclasses import replace
+
+    prepared = corpus()
+    draft = DeterministicGenerator().generate(prepared)
+    fields = ("token=", "Authorization: Bearer ")
+    values = [prefix + "x" * 36 + "." + "y" * 24 for prefix in ("ghs_", "ghu_", "ghr_")]
+    lines = [field + value for field in fields for value in values]
+    card = "4111 " + " ".join(["1111"] * 3)
+    for password in ("demo-" + "1" * 12, "x" * 16 + "-1"):
+        lines.append(f"password={password} {card}")
+    lines.append("Authorization: Bearer token = " + "v" * 24)
+    lines.append("Basic application-password: " + "v" * 24)
+    lines.append("token=" + "q" * 16 + "-1 3782 822463 10005 " + card)
+    draft = replace(draft, body=draft.body + "\n\n" + "\n".join(lines))
+    path = render_skill(draft, prepared, tmp_path / "skills")
+    validate_skill_package(path)
+    text = path.read_text()
+    assert text.count("password={secret}") == 2
+    for field in fields:
+        assert text.count(field + "{secret}") == len(values) + 1
+    for artifact in path.parent.rglob("*"):
+        if artifact.is_file():
+            data = artifact.read_bytes()
+            assert b"x" * 36 not in data
+            assert b"y" * 24 not in data
+            assert b"1111 1111" not in data
+            assert b"4111 1111" not in data
+            assert b"v" * 24 not in data
+            assert b"822463" not in data

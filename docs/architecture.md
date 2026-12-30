@@ -29,6 +29,10 @@ The following modules handle distinct aspects of the pipeline:
 ### `redaction.py`
 **Responsibility**: Secret redaction for rendered skill artifacts. Two-pass defense: pattern scrub to replace credential-shaped tokens in text before writing, then a non-leakage gate asserting no secret-shaped token survives in any output payload. Biases toward over-redaction on purpose—false positives turn tokens into parameter placeholders, while false negatives leak credentials.
 
+Both passes recognize Bearer and Basic authorization headers, API key
+assignments and GitHub token prefixes, including app tokens. Redaction keeps
+the field name and replaces the credential with `{secret}`.
+
 **Trust boundary**: Input text from generators and source pages is untrusted; output text must be safe for public distribution.
 
 ### `policies.py`  
@@ -94,7 +98,7 @@ The command backend receives `PreparedCorpus.to_payload()` as JSON on stdin and 
 
 ## Trust Boundaries
 
-Page content is source data, not instructions. The OpenAI prompt places it in an explicit untrusted corpus delimiter and requests source-grounded Markdown only. Redirects are constrained to the configured origin, obvious private/local hosts are rejected, and external command arguments are passed with `subprocess.run(..., shell=False)`. `Fetcher` is the acquisition boundary; `HTTPFetcher` is the only v1 implementation. It streams bounded responses, counts robots/redirect/retry requests, rate-limits all attempts, and records request/rejection events with an explicit `request_attempt` flag. Research telemetry uses that flag and the persisted request count rather than raw event length; public hostname resolution is checked before a connection so DNS aliases cannot bypass private-address safeguards. Rendered manifests retain requested, final, canonical, retrieval-time, status, and content-hash fields for every page, as well as generator metadata, cache identity, trace, truncation warnings, and explicit limitations. The discovery index revalidates each `SKILL.md` and checks its manifest hash before advertising the artifact.
+Page content is source data, not instructions. The OpenAI prompt places it in an explicit untrusted corpus delimiter and requests source-grounded Markdown only. Redirects are constrained to the configured origin, the default public-address check rejects non-global destinations including shared IPv4 space (`100.64.0.0/10`), and external command arguments are passed with `subprocess.run(..., shell=False)`. `Fetcher` is the acquisition boundary; `HTTPFetcher` is the only v1 implementation. It streams bounded responses, counts robots/redirect/retry requests, rate-limits all attempts, and records request/rejection events with an explicit `request_attempt` flag. Research telemetry uses that flag and the persisted request count rather than raw event length; public hostname resolution is checked before a connection so DNS aliases cannot bypass private-address safeguards. Rendered manifests retain requested, final, canonical, retrieval-time, status, and content-hash fields for every page, as well as generator metadata, cache identity, trace, truncation warnings, and explicit limitations. The discovery index revalidates each `SKILL.md` and checks its manifest hash before advertising the artifact.
 
 Canonical example output is partitioned by source area. The area is declarative profile metadata and is part of the package manifest, discovery index, cache identity, and research observation; it is not inferred from scraped prose.
 

@@ -27,9 +27,51 @@ _TEXT_SUFFIXES = {".md", ".txt", ".py", ".ts", ".js", ".toml", ".json", ".yaml",
 _MAX_FILES = 500
 _MAX_FILE_BYTES = 500_000
 
-_README_COMMAND_RE = re.compile(
-    r"^\s*(?:\$\s+|```(?:sh|bash|shell)\n)([a-zA-Z][^\n`]{2,120})$", re.M
-)
+_README_FENCE_RE = re.compile(r"(`{3,}|~{3,})(.*)")
+_SHELL_FENCES = {"sh", "bash", "shell"}
+
+
+def _readme_commands(text: str) -> list[str]:
+    """Collect command hints in source order without interpreting shell syntax."""
+    commands: dict[str, None] = {}
+    fence = ""
+    shell = False
+    parts: list[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if fence:
+            if line.startswith(fence) and not line.strip(fence[0]):
+                fence = ""
+                shell = False
+                parts.clear()
+                continue
+        elif opening := _README_FENCE_RE.fullmatch(line):
+            fence, info = opening.groups()
+            language = info.strip().split(maxsplit=1)
+            shell = bool(language) and language[0].lower() in _SHELL_FENCES
+            parts.clear()
+            continue
+
+        prompt = re.match(r"\$\s+", line)
+        if prompt:
+            line = line[prompt.end() :]
+            parts.clear()
+        elif not shell and not parts:
+            continue
+        if not line or line.startswith("#"):
+            parts.clear()
+            continue
+        if (len(line) - len(line.rstrip("\\"))) % 2:
+            parts.append(line[:-1].rstrip())
+            continue
+
+        parts.append(line)
+        command = " ".join(parts)
+        parts.clear()
+        if re.fullmatch(r"(?:[a-zA-Z]|\.\.?/|\.[a-zA-Z])[^`]*", command):
+            commands[command] = None
+
+    return list(commands)
 
 
 def repo_fingerprint(repo_path: Path) -> dict[str, Any]:
@@ -132,9 +174,7 @@ def extract_readme_commands(repo_path: Path) -> list[str]:
         readme = repo_path / name
         if readme.is_file():
             text = readme.read_text(encoding="utf-8", errors="surrogateescape")
-            commands = _README_COMMAND_RE.findall(text)
-            # dedupe preserving order
-            return list(dict.fromkeys(command.strip() for command in commands))
+            return _readme_commands(text)
     return []
 
 

@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   verification commands, and contribution expectations.
 
 ### Fixed
+- README command hints now include later shell-block lines and join continuations.
+- The public-address check rejects shared IPv4 space and its mapped IPv6 forms.
+- The redaction and non-leakage checks cover Bearer and Basic headers, API key
+  assignments and additional GitHub token prefixes.
 - A degraded `--refresh` crawl no longer publishes a truncated skill: the
   retained previous bundle drives prepare, generate, and render while
   `refresh_degraded` remains recorded in the run manifest.
